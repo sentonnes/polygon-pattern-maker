@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Polygon pattern maker</title>
+<meta name="claude:search" content="A drawing tool for building tilings and patterns from shapes that snap together edge to edge. Over fifty shapes in five families: regular polygons, angled shapes, polyomino blocks, hexagon clusters and stars, and curved shapes. A Humanoid button generates abstract people whose head, torso, arms and legs are each a different tiling. Squares and rhombuses can be squeezed. Pick a colour and paint shapes, double-click to copy, double-right-click to delete. Also called a tessellation maker or pattern block builder. Light and dark themes, mouse and touch.">
+<style>
+/* Layout: toolbar on top, pan-and-zoom canvas in the middle, shape dock at the bottom. */
+:root{--bg:#eef1f6;--panel:#ffffff;--ink:#16202f;--muted:#5a6679;--line:#d3dae5;--accent:#2f5bea;--dot:#c2cad8;--bad:#d4372f;--tint:rgba(47,91,234,.12);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10141b;--panel:#19202a;--ink:#e7ecf4;--muted:#94a0b4;--line:#2a3441;--accent:#86a0ff;--dot:#2a3341;--bad:#ff6b61;--tint:rgba(134,160,255,.16);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10141b;--panel:#19202a;--ink:#e7ecf4;--muted:#94a0b4;--line:#2a3441;--accent:#86a0ff;--dot:#2a3341;--bad:#ff6b61;--tint:rgba(134,160,255,.16);color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<style>
+#app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#tools{display:flex;gap:2px;align-items:stretch;overflow-x:auto;scrollbar-width:none;background:var(--panel);border-bottom:1px solid var(--line);padding:max(6px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 6px max(10px,env(safe-area-inset-left))}
+#tools::-webkit-scrollbar{display:none}
+.tool{flex:0 0 auto;min-width:50px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 6px 5px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:inherit;font-size:10.5px;line-height:1.1;cursor:pointer}
+.tool svg{width:20px;height:20px}
+.tool:hover:not(:disabled){background:var(--tint)}
+.tool[aria-pressed="true"]{background:var(--tint);color:var(--accent);font-weight:600}
+.tool:disabled{opacity:.35;cursor:default}
+.sep{flex:0 0 1px;background:var(--line);margin:6px 4px}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media (max-width:520px){.tool{min-width:42px;padding:6px 3px 5px}.sep{display:none}#tools{gap:0;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 22px),transparent)}}
+</style>
+<header id="tools" role="toolbar" aria-label="Tools">
+  <button class="tool" id="b-human" title="Make an abstract humanoid: a different tiling for the head, torso, arms and legs (H). Press again for another."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2.5"/><path d="M12 8v7"/><path d="M6 11l6-2 6 2"/><path d="m12 15-3.5 6"/><path d="m12 15 3.5 6"/></svg>Humanoid</button>
+  <div class="sep"></div>
+  <button class="tool" id="b-undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg><span>Undo</span></button>
+  <button class="tool" id="b-redo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/></svg><span>Redo</span></button>
+  <div class="sep"></div>
+  <button class="tool" id="b-rotl" title="Rotate selection 15° left (Q)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span>−15°</span></button>
+  <button class="tool" id="b-rotr" title="Rotate selection 15° right (E)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg><span>+15°</span></button>
+  <button class="tool" id="b-dup" title="Copy selection (D, or double-click a shape)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy</span></button>
+  <button class="tool" id="b-del" title="Delete selection (Delete, or double-right-click a shape)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Delete</span></button>
+  <div class="sep"></div>
+  <button class="tool" id="b-multi" aria-pressed="false" title="Click shapes to add them to the selection (M, or hold Shift)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>Multi</span></button>
+  <button class="tool" id="b-paint" aria-pressed="false" title="Paint mode: click or drag over shapes to colour them (P). Alt-click picks a colour. V or Esc leaves paint mode."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg><span>Paint</span></button>
+  <button class="tool" id="b-snap" aria-pressed="true" title="Snap edges together (S). Hold Alt while dragging to skip once."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15a6 6 0 0 0 12 0V3h-4v12a2 2 0 0 1-4 0V3H6z"/><path d="M6 8h4"/><path d="M14 8h4"/></svg><span>Snap</span></button>
+  <button class="tool" id="b-all" title="Select all (Ctrl+A)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 3"/></svg><span>All</span></button>
+  <div class="sep"></div>
+  <button class="tool" id="b-fit" title="Fit everything in view (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg><span>Fit</span></button>
+  <button class="tool" id="b-img" title="Export the pattern as an image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg><span>Image</span></button>
+  <button class="tool" id="b-clear" title="Remove every shape (can be undone)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg><span>Clear</span></button>
+</header>
+
+<style>
+#stage{position:relative;min-height:0;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.pill{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#status{left:10px;top:10px}
+#status.paint{color:var(--accent);border-color:var(--accent)}
+#note{left:50%;bottom:12px;transform:translateX(-50%);max-width:calc(100% - 24px);text-align:center;color:var(--ink);opacity:0;transition:opacity .2s}
+#note.on{opacity:1}
+#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;pointer-events:none}
+#empty[hidden]{display:none}
+#empty h2{margin:0;font-size:18px;font-weight:650}
+#empty p{margin:0;max-width:36ch;color:var(--muted)}
+#empty button{pointer-events:auto;margin-top:6px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+</style>
+<main id="stage">
+  <canvas id="cv" aria-label="Pattern canvas"></canvas>
+  <div id="status" class="pill" aria-live="polite"></div>
+  <div id="note" class="pill" role="status"></div>
+  <div id="empty" hidden>
+    <h2>Nothing on the canvas</h2>
+    <p>Drag a shape up from the bar below, or click one. With a shape selected, the next one clips to a free edge.</p>
+    <button id="b-example">Load an example</button> <button id="b-human2">Make a humanoid</button>
+  </div>
+</main>
+
+<style>
+#dock{background:var(--panel);border-top:1px solid var(--line);padding:8px max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));display:grid;gap:8px}
+#tabs{display:flex;gap:6px;justify-content:center;overflow-x:auto;scrollbar-width:none}
+#tabs::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;padding:3px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font:inherit;font-size:12px;cursor:pointer}
+.tab:hover{background:var(--tint)}
+.tab[aria-selected="true"]{background:var(--tint);border-color:var(--accent);color:var(--accent);font-weight:600}
+#shapes{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+#shapes::-webkit-scrollbar{display:none}
+#shapes>:first-child{margin-left:auto}
+#shapes>:last-child{margin-right:auto}
+.shape{flex:0 0 58px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0 4px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--ink);font:inherit;font-size:9.5px;cursor:grab;touch-action:pan-x}
+.shape:hover{background:var(--tint)}
+.shape:active{border-color:var(--accent)}
+.shape svg{width:34px;height:34px;display:block}
+.shape span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gap{flex:0 0 1px;background:var(--line);margin:6px 4px}
+#swatches{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap}
+#swatches .lab{font-size:11px;color:var(--muted);margin-right:2px}
+.sw{width:26px;height:26px;border-radius:50%;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.sw[aria-pressed="true"]{box-shadow:0 0 0 2px var(--accent)}
+</style>
+<footer id="dock">
+  <div id="tabs" role="tablist" aria-label="Shape families"></div>
+  <div id="shapes" role="group" aria-label="Add a shape"></div>
+  <div id="swatches" role="group" aria-label="Colour"><span class="lab" id="swlab">Colour</span></div>
+</footer>
+
+</div>
+
+<style>
+#modal{position:fixed;inset:0;background:rgba(10,14,22,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+#modal[hidden]{display:none}
+#sheet{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;max-width:min(560px,100%);max-height:100%;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+#sheet img{max-width:100%;min-height:0;object-fit:contain;border-radius:8px;border:1px solid var(--line);background:#fff;-webkit-user-select:auto;user-select:auto;-webkit-touch-callout:default}
+#sheet p{margin:0;color:var(--muted);font-size:13px}
+#sheet .row{display:flex;gap:8px;justify-content:flex-end}
+#sheet button{padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+</style>
+<div id="modal" hidden>
+  <div id="sheet" role="dialog" aria-modal="true" aria-label="Pattern image">
+    <img id="out" alt="Your pattern as a PNG image">
+    <p>Right-click the image (or press and hold on a phone) to save it.</p>
+    <div class="row"><button id="b-close">Close</button></div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- constants ---------- */
+const L = 60;                       // the shared side length, in world units
+const TAU = Math.PI * 2;
+const STEP = Math.PI / 12;          // rotate buttons turn 15 degrees
+const EPS = 0.75;                   // overlap tolerance, world units
+const SEG = 48;                     // segments in a full circle
+const STROKE = 'rgba(18,24,38,.88)';
+const KEY = 'polygon-pattern-maker:v1';
+const SWATCHES = ['#ef8354', '#f2c14e', '#8ac926', '#4ecdc4', '#5b8def', '#a06cd5', '#f78fb3', '#e6e9ef', '#3d4663', '#d1495b', '#00798c', '#3d5a80'];
+const H_MIN = 0.06 * L, H_MAX = 4 * L;                   // squeeze range of the rectangle
+const A_MIN = 20 * Math.PI / 180, A_MAX = 160 * Math.PI / 180;   // squeeze range of the rhombus
+
+/* ---------- shape kinds ----------
+   Every shape is an outline (arcs sampled) plus connectors.
+   Connectors are the straight edges, and an edge only joins an edge of the same length.
+   Curved sides have no connector, so nothing clips to them. */
+function arcPts(cx, cy, r, a0, a1, nseg) {
+  const n = nseg || Math.max(6, Math.ceil(SEG * Math.abs(a1 - a0) / TAU)), out = [];
+  for (let i = 0; i <= n; i++) { const t = a0 + (a1 - a0) * i / n; out.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); }
+  return out;
+}
+function finish(pts, defs, parts) {   // centre the outline on its centroid and derive connectors
+  const n = pts.length; let A = 0, cx = 0, cy = 0;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], q = pts[(i + 1) % n], cr = p[0] * q[1] - q[0] * p[1];
+    A += cr; cx += (p[0] + q[0]) * cr; cy += (p[1] + q[1]) * cr;
+  }
+  const sgn = A < 0 ? -1 : 1;         // winding of the outline, so normals face outward even on concave shapes
+  A /= 2; cx /= 6 * A; cy /= 6 * A;
+  const shift = p => [p[0] - cx, p[1] - cy];
+  const P = pts.map(shift);
+  let R = 0; for (const p of P) R = Math.max(R, Math.hypot(p[0], p[1]));
+  const conns = [];
+  for (const d of defs) {
+    const p = P[d.i], q = P[(d.i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1], len = Math.hypot(ex, ey);
+    const nx = sgn * ey / len, ny = -sgn * ex / len, a = Math.atan2(ny, nx), units = Math.round(len / L);
+    if (units >= 2 && Math.abs(len - units * L) < 0.5) {      // a side of 2L, 3L... gives one connector per unit
+      for (let k = 0; k < units; k++) {
+        const e1 = [p[0] + ex * k / units, p[1] + ey * k / units], e2 = [p[0] + ex * (k + 1) / units, p[1] + ey * (k + 1) / units];
+        conns.push({ x: (e1[0] + e2[0]) / 2, y: (e1[1] + e2[1]) / 2, a, len: len / units, ends: [e1, e2] });
+      }
+    } else conns.push({ x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, a, len, ends: [p, q] });
+  }
+  const attach = Math.max(0, conns.findIndex(c => Math.abs(c.len - L) <= EPS));   // the connector a new shape is added by
+  // convex pieces for overlap tests; a concave shape lists several that together fill it
+  const pieces = (parts || [pts]).map(poly => {
+    const Q = poly.map(shift); let sx = 0, sy = 0;
+    for (const p of Q) { sx += p[0]; sy += p[1]; }
+    const mx = sx / Q.length, my = sy / Q.length; let r = 0;
+    for (const p of Q) r = Math.max(r, Math.hypot(p[0] - mx, p[1] - my));
+    return { poly: Q, mx, my, r };
+  });
+  return { pts: P, pieces, conns, R, attach };
+}
+const edges = (n, list) => (list || Array.from({ length: n }, (_, i) => i)).map(i => ({ i }));
+function regular(n) {
+  const R = L / (2 * Math.sin(Math.PI / n)), pts = [];
+  for (let k = 0; k < n; k++) pts.push([R * Math.cos(TAU * k / n), R * Math.sin(TAU * k / n)]);
+  return finish(pts, edges(n));
+}
+const KINDS = {
+  p3:  { name: 'Triangle',   color: '#ef8354', rot0: Math.PI / 2 - Math.PI / 3,   build: () => regular(3) },
+  rect:{ name: 'Square',     color: '#f2c14e', rot0: 0, squeeze: true, build: s => {
+    const h = s.h ?? L;
+    return finish([[-L / 2, -h / 2], [L / 2, -h / 2], [L / 2, h / 2], [-L / 2, h / 2]], edges(4));
+  } },
+  p5:  { name: 'Pentagon',   color: '#8ac926', rot0: Math.PI / 2 - Math.PI / 5,   build: () => regular(5) },
+  p6:  { name: 'Hexagon',    color: '#4ecdc4', rot0: Math.PI / 2 - Math.PI / 6,   build: () => regular(6) },
+  p8:  { name: 'Octagon',    color: '#5b8def', rot0: Math.PI / 2 - Math.PI / 8,   build: () => regular(8) },
+  p10: { name: 'Decagon',    color: '#a06cd5', rot0: Math.PI / 2 - Math.PI / 10,  build: () => regular(10) },
+  p12: { name: '12-gon',     color: '#f78fb3', rot0: Math.PI / 2 - Math.PI / 12,  build: () => regular(12) },
+  rhomb: { name: 'Rhombus',  color: '#d1495b', rot0: 0, squeeze: true, build: s => {
+    const a = s.a ?? Math.PI / 3, d1 = L * Math.cos(a / 2), d2 = L * Math.sin(a / 2);
+    return finish([[d1, 0], [0, d2], [-d1, 0], [0, -d2]], edges(4));
+  } },
+  semi: { name: 'Semicircle', color: '#66a182', rot0: Math.PI, build: () => {
+    const pts = arcPts(0, 0, L / 2, 0, Math.PI);
+    return finish(pts, [{ i: pts.length - 1 }]);          // the flat side
+  } },
+  quarter: { name: 'Quarter',  color: '#3d5a80', rot0: 0, build: () => {
+    const pts = [[0, 0], ...arcPts(0, 0, L, 0, Math.PI / 2)];
+    return finish(pts, [{ i: 0 }, { i: pts.length - 1 }]);   // the two straight sides
+  } },
+  slice: { name: 'Slice',     color: '#b5838d', rot0: 0, build: () => {
+    const pts = [[0, 0], ...arcPts(0, 0, L, 0, Math.PI / 3)];
+    return finish(pts, [{ i: 0 }, { i: pts.length - 1 }]);
+  } },
+  arch: { name: 'Arch',       color: '#e9a23b', rot0: Math.PI, build: () => {
+    const dome = arcPts(0, L, L / 2, 0, Math.PI);
+    const pts = [[-L / 2, 0], [L / 2, 0], ...dome];            // dome starts at (L/2, L)
+    return finish(pts, [{ i: 0 }, { i: 1 }, { i: pts.length - 1 }]);   // bottom, right, left
+  } },
+  plus: { name: 'Plus',       color: '#bc6c25', rot0: 0, build: () => {   // a 3x3 square with a radius-L circle cut into each corner
+    const half = 1.5 * L, r = L, q = L / 2;
+    const arcs = [
+      { cx: half,  cy: half,  a0: -Math.PI / 2, a1: -Math.PI,    inner: [q, q] },
+      { cx: -half, cy: half,  a0: 0,            a1: -Math.PI / 2, inner: [-q, q] },
+      { cx: -half, cy: -half, a0: Math.PI / 2,  a1: 0,            inner: [-q, -q] },
+      { cx: half,  cy: -half, a0: Math.PI,      a1: Math.PI / 2,  inner: [q, -q] }
+    ].map(a => ({ ...a, pts: arcPts(a.cx, a.cy, r, a.a0, a.a1, 12) }));
+    const pts = arcs.flatMap(a => a.pts);
+    const parts = [                                   // the middle row, the top and bottom arms, and a fan of triangles in each corner
+      [[-half, -q], [half, -q], [half, q], [-half, q]],
+      [[-q, -half], [q, -half], [q, -q], [-q, -q]],
+      [[-q, q], [q, q], [q, half], [-q, half]]
+    ];
+    for (const a of arcs) for (let i = 0; i < a.pts.length - 1; i++) parts.push([a.inner, a.pts[i], a.pts[i + 1]]);
+    let end = 0; const flats = [];
+    for (const a of arcs) { end += a.pts.length; flats.push({ i: end - 1 }); }   // the four flat arm ends
+    return finish(pts, flats, parts);
+  } }
+};
+/* ---- more shapes. Lattice shapes are unions of unit cells: the outline is every cell edge used once,
+   every outline edge is one side long and so is a connector, and the cells are the convex pieces. ---- */
+const HT = Math.sqrt(3) / 2;
+const sqCell = (i, j) => [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(p => [p[0] * L, p[1] * L]);
+const triPt = (i, j) => [(i + j / 2) * L, j * HT * L];
+const upCell = (i, j) => [triPt(i, j), triPt(i + 1, j), triPt(i, j + 1)];
+const dnCell = (i, j) => [triPt(i + 1, j), triPt(i + 1, j + 1), triPt(i, j + 1)];
+const hexCell = (q, r) => {
+  const cx = 1.5 * q * L, cy = Math.sqrt(3) * (r + q / 2) * L;
+  return Array.from({ length: 6 }, (_, k) => [cx + L * Math.cos(Math.PI / 3 * k), cy + L * Math.sin(Math.PI / 3 * k)]);
+};
+function fromCells(cells) {
+  const key = p => Math.round(p[0] * 100) + ',' + Math.round(p[1] * 100);
+  const polys = cells.map(c => {
+    let a = 0; for (let i = 0; i < c.length; i++) { const p = c[i], q = c[(i + 1) % c.length]; a += p[0] * q[1] - q[0] * p[1]; }
+    return a < 0 ? c.slice().reverse() : c;
+  });
+  const pos = new Map(), dir = new Set();
+  for (const c of polys) for (let i = 0; i < c.length; i++) {
+    const p = c[i], q = c[(i + 1) % c.length], kp = key(p), kq = key(q);
+    pos.set(kp, p); pos.set(kq, q); dir.add(kp + '>' + kq);
+  }
+  const next = new Map();
+  for (const e of dir) {
+    const [kp, kq] = e.split('>');
+    if (dir.has(kq + '>' + kp)) continue;                     // shared by two cells, so inside the shape
+    if (next.has(kp)) throw new Error('shape pinches at a vertex');
+    next.set(kp, kq);
+  }
+  const start = next.keys().next().value, loop = [start];
+  for (let k = next.get(start); k !== start; k = next.get(k)) {
+    if (!next.has(k) || loop.length > next.size) throw new Error('open outline');
+    loop.push(k);
+  }
+  if (loop.length !== next.size) throw new Error('outline has more than one loop');
+  const pts = loop.map(k => pos.get(k));
+  return finish(pts, pts.map((_, i) => ({ i })), polys);
+}
+const hsl = (h, s, l) => {
+  s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  const x = v => Math.round(255 * v).toString(16).padStart(2, '0');
+  return '#' + x(f(0)) + x(f(8)) + x(f(4));
+};
+let hueStep = 0;
+const nextColor = () => hsl((hueStep++ * 137.508 + 25) % 360, 56, 63);
+const addKind = (key, name, build, rot0 = 0) => { KINDS[key] = { name, color: nextColor(), rot0, build }; };
+function sector(theta) {              // radius-L sector; a reflex one is cut into pieces of at most 90 degrees
+  const k = Math.max(1, Math.ceil(theta / (Math.PI / 2) - 1e-9)), m = Math.max(3, Math.ceil(SEG * theta / TAU / k)), n = k * m;
+  const arc = arcPts(0, 0, L, 0, theta, n), pts = [[0, 0], ...arc];
+  const parts = theta <= Math.PI + 1e-9 ? [pts] : Array.from({ length: k }, (_, s) => [[0, 0], ...arc.slice(s * m, (s + 1) * m + 1)]);
+  return finish(pts, [{ i: 0 }, { i: pts.length - 1 }], parts);
+}
+function band(theta, n) {             // a ring segment from radius L to 2L, cut into trapezoids
+  const o = arcPts(0, 0, 2 * L, 0, theta, n), inn = arcPts(0, 0, L, 0, theta, n);
+  const pts = [...o, ...inn.slice().reverse()], parts = [];
+  for (let j = 0; j < n; j++) parts.push([o[j], o[j + 1], inn[j + 1], inn[j]]);
+  return finish(pts, [{ i: o.length - 1 }, { i: pts.length - 1 }], parts);
+}
+addKind('p7', 'Heptagon', () => regular(7), Math.PI / 2 - Math.PI / 7);
+addKind('p9', 'Nonagon', () => regular(9), Math.PI / 2 - Math.PI / 9);
+// angled shapes
+addKind('trap', 'Trapezoid', () => fromCells([upCell(0, 0), dnCell(0, 0), upCell(1, 0)]));
+addKind('para', 'Slant', () => fromCells([upCell(0, 0), dnCell(0, 0), upCell(1, 0), dnCell(1, 0)]));
+addKind('bigtri', 'Big tri', () => fromCells([upCell(0, 0), upCell(1, 0), upCell(0, 1), dnCell(0, 0)]));
+addKind('rtri', 'Right tri', () => finish([[0, 0], [L, 0], [0, L]], edges(3)));
+addKind('h369', '30-60-90', () => finish([[0, 0], [L, 0], [0, Math.sqrt(3) * L]], edges(3)));
+addKind('needle', 'Needle', () => finish([[-L / 2, 0], [L / 2, 0], [0, -Math.sqrt(3.75) * L]], edges(3)));
+addKind('house', 'House', () => finish([[-L / 2, 0], [L / 2, 0], [L / 2, -L], [0, -L - HT * L], [-L / 2, -L]], edges(5)));
+addKind('sphinx', 'Sphinx', () => fromCells([upCell(0, 0), dnCell(0, 0), upCell(1, 0), dnCell(1, 0), upCell(2, 0), upCell(0, 1)]));
+// blocks: polyominoes
+const BLOCKS = [
+  ['n_domino', 'Domino', [[0, 0], [1, 0]]],
+  ['n_i3', 'Bar 3', [[0, 0], [1, 0], [2, 0]]],
+  ['n_l3', 'Corner', [[0, 0], [1, 0], [0, 1]]],
+  ['n_i4', 'Bar 4', [[0, 0], [1, 0], [2, 0], [3, 0]]],
+  ['n_o4', 'Block', [[0, 0], [1, 0], [0, 1], [1, 1]]],
+  ['n_t', 'T', [[0, 0], [1, 0], [2, 0], [1, 1]]],
+  ['n_s', 'S', [[1, 0], [2, 0], [0, 1], [1, 1]]],
+  ['n_z', 'Z', [[0, 0], [1, 0], [1, 1], [2, 1]]],
+  ['n_l', 'L', [[0, 0], [0, 1], [0, 2], [1, 2]]],
+  ['n_j', 'J', [[1, 0], [1, 1], [1, 2], [0, 2]]],
+  ['n_x', 'Cross', [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]]],
+  ['n_u', 'U', [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]]],
+  ['n_v', 'V', [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2]]],
+  ['n_w', 'W', [[0, 0], [0, 1], [1, 1], [1, 2], [2, 2]]],
+  ['n_p', 'P', [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2]]],
+  ['n_f', 'F', [[1, 0], [2, 0], [0, 1], [1, 1], [1, 2]]],
+  ['n_stairs', 'Stairs', [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [0, 2]]]
+];
+for (const [key, name, cells] of BLOCKS) addKind(key, name, () => fromCells(cells.map(([i, j]) => sqCell(i, j))));
+// hexes: polyhexes and the hexagram
+const HEXES = [
+  ['dihex', 'Dihex', [[0, 0], [1, 0]]],
+  ['tri_line', 'Trihex', [[0, 0], [0, 1], [0, 2]]],
+  ['tri_bent', 'Bent 3', [[0, 0], [1, 0], [1, 1]]],
+  ['triad', 'Triad', [[0, 0], [1, 0], [0, 1]]],
+  ['rh4', 'Rhomb 4', [[0, 0], [1, 0], [0, 1], [1, 1]]],
+  ['flower', 'Flower', [[0, 0], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]]
+];
+for (const [key, name, cells] of HEXES) addKind(key, name, () => fromCells(cells.map(([q, r]) => hexCell(q, r))));
+addKind('hexstar', 'Star', () => {    // a hexagon with a triangle on every side
+  const tip = k => [Math.sqrt(3) * L * Math.cos(Math.PI / 3 * k), Math.sqrt(3) * L * Math.sin(Math.PI / 3 * k)];
+  const inn = m => [L * Math.cos(Math.PI / 6 + Math.PI / 3 * m), L * Math.sin(Math.PI / 6 + Math.PI / 3 * m)];
+  const pts = []; for (let k = 0; k < 6; k++) { pts.push(tip(k)); pts.push(inn(k)); }
+  const parts = [Array.from({ length: 6 }, (_, m) => inn(m))];
+  for (let k = 0; k < 6; k++) parts.push([tip(k), inn((k + 5) % 6), inn(k)]);
+  return finish(pts, pts.map((_, i) => ({ i })), parts);
+});
+// curved shapes
+addKind('slice120', 'Slice 120', () => sector(2 * Math.PI / 3));
+addKind('wedge', 'Wedge', () => sector(Math.PI / 6));
+addKind('halfdisc', 'Half disc', () => sector(Math.PI));
+addKind('pac', 'Pac', () => sector(1.5 * Math.PI));
+addKind('capsule', 'Capsule', () => {
+  const a1 = arcPts(L / 2, 0, L / 2, -Math.PI / 2, Math.PI / 2, 12), a2 = arcPts(-L / 2, 0, L / 2, Math.PI / 2, 1.5 * Math.PI, 12);
+  return finish([...a1, ...a2], [{ i: a1.length - 1 }, { i: a1.length + a2.length - 1 }]);   // the two straight sides
+});
+addKind('drop', 'Drop', () => {       // a circle of radius L/2 with tangent sides one side long
+  const r = L / 2, d = Math.sqrt(L * L + r * r), th = Math.acos(r / d), arc = arcPts(0, 0, r, th, TAU - th, 24);
+  return finish([[d, 0], ...arc], [{ i: 0 }, { i: arc.length }]);
+});
+addKind('elbow', 'Elbow', () => band(Math.PI / 2, 12));
+addKind('rainbow', 'Rainbow', () => band(Math.PI, 24));
+const CATS = [
+  { id: 'regular', name: 'Regular', keys: ['p3', 'rect', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10', 'p12'] },
+  { id: 'angled',  name: 'Angled',  keys: ['rhomb', 'trap', 'para', 'bigtri', 'rtri', 'h369', 'needle', 'house', 'sphinx'] },
+  { id: 'blocks',  name: 'Blocks',  keys: BLOCKS.map(b => b[0]) },
+  { id: 'hexes',   name: 'Hexes',   keys: [...HEXES.map(h => h[0]), 'hexstar'] },
+  { id: 'curved',  name: 'Curved',  keys: ['semi', 'quarter', 'slice', 'slice120', 'wedge', 'halfdisc', 'pac', 'capsule', 'drop', 'arch', 'elbow', 'rainbow', 'plus'] }
+];
+const KEY_PARAMS = s => s.k + '|' + (s.h === undefined ? '' : (+s.h).toFixed(3)) + '|' + (s.a === undefined ? '' : (+s.a).toFixed(4));
+
+/* ---------- state ---------- */
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage');
+let shapes = [], nextId = 1;
+const sel = new Set();
+let multi = false, snapOn = true, painting = false, brush = SWATCHES[3];
+let view = { s: 1, ox: 0, oy: 0 };  // screen = world * s + offset
+let W = 300, H = 300, dpr = 1, sized = false;
+let overlap = new Set();
+let snapInfo = null, hover = null, armed = null, squeezeHinted = false;
+let hist = [], hi = -1;
+let theme = { dot: '#c2cad8', accent: '#2f5bea', bad: '#d4372f' };
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const byId = id => shapes.find(s => s.id === id);
+
+/* ---------- geometry ---------- */
+const cache = new Map();
+function geom(s) {
+  const key = KEY_PARAMS(s);
+  let g = cache.get(key);
+  if (!g) { g = KINDS[s.k].build(s); if (cache.size > 400) cache.clear(); cache.set(key, g); }
+  return g;
+}
+function wpoly(s) {
+  const g = geom(s), c = Math.cos(s.rot), n = Math.sin(s.rot);
+  return g.pts.map(p => [s.x + p[0] * c - p[1] * n, s.y + p[0] * n + p[1] * c]);
+}
+function wconns(s) {
+  const g = geom(s), c = Math.cos(s.rot), n = Math.sin(s.rot), tx = p => [s.x + p[0] * c - p[1] * n, s.y + p[0] * n + p[1] * c];
+  return g.conns.map(k => {
+    const a = k.a + s.rot, q = tx([k.x, k.y]);
+    return { x: q[0], y: q[1], a, nx: Math.cos(a), ny: Math.sin(a), len: k.len, ends: k.ends && k.ends.map(tx) };
+  });
+}
+const compat = (la, lb) => Math.abs(la - lb) <= EPS;   // straight edges join edges of the same length
+function pointInPoly(P, x, y) {
+  let c = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const a = P[i], b = P[j];
+    if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+  }
+  return c;
+}
+function inside(s, x, y) {
+  const g = geom(s), dx = x - s.x, dy = y - s.y;
+  if (dx * dx + dy * dy > g.R * g.R) return false;
+  return pointInPoly(wpoly(s), x, y);
+}
+function polysOverlap(A, B) {         // separating-axis test for convex polygons
+  for (const P of [A, B]) {
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i], q = P[(i + 1) % P.length];
+      let nx = q[1] - p[1], ny = p[0] - q[0];
+      const len = Math.hypot(nx, ny); if (len < 1e-9) continue; nx /= len; ny /= len;
+      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+      for (const v of A) { const d = v[0] * nx + v[1] * ny; if (d < a0) a0 = d; if (d > a1) a1 = d; }
+      for (const v of B) { const d = v[0] * nx + v[1] * ny; if (d < b0) b0 = d; if (d > b1) b1 = d; }
+      if (Math.min(a1, b1) - Math.max(a0, b0) <= EPS) return false;
+    }
+  }
+  return true;
+}
+function wpieces(s) {
+  const g = geom(s), c = Math.cos(s.rot), n = Math.sin(s.rot), tx = p => [s.x + p[0] * c - p[1] * n, s.y + p[0] * n + p[1] * c];
+  return g.pieces.map(pc => { const m = tx([pc.mx, pc.my]); return { poly: pc.poly.map(tx), mx: m[0], my: m[1], r: pc.r }; });
+}
+function shapesOverlap(a, b) {
+  const lim = geom(a).R + geom(b).R, dx = a.x - b.x, dy = a.y - b.y;
+  if (dx * dx + dy * dy >= lim * lim) return false;
+  const pa = wpieces(a), pb = wpieces(b);
+  for (const p of pa) for (const q of pb) {
+    const ex = p.mx - q.mx, ey = p.my - q.my, l = p.r + q.r;
+    if (ex * ex + ey * ey >= l * l) continue;
+    if (polysOverlap(p.poly, q.poly)) return true;
+  }
+  return false;
+}
+function hitsAny(c, ignore) { return shapes.some(s => s !== ignore && shapesOverlap(c, s)); }
+function computeOverlaps() {
+  const out = new Set();
+  if (drag && drag.moved) {           // while dragging, only re-test pairs that involve moving shapes
+    for (const id of drag.base) out.add(id);
+    for (const s of drag.items) for (const o of drag.others) if (shapesOverlap(s, o.s)) { out.add(s.id); out.add(o.s.id); }
+    return out;
+  }
+  for (let i = 0; i < shapes.length; i++)
+    for (let j = i + 1; j < shapes.length; j++)
+      if (shapesOverlap(shapes[i], shapes[j])) { out.add(shapes[i].id); out.add(shapes[j].id); }
+  return out;
+}
+function placeOn(t, tpl) {            // place a new shape so its first connector meets connector t
+  const g = geom(tpl), c0 = g.conns[g.attach], rot = t.a + Math.PI - c0.a, cr = Math.cos(rot), sr = Math.sin(rot);
+  return { x: t.x - (c0.x * cr - c0.y * sr), y: t.y - (c0.x * sr + c0.y * cr), rot };
+}
+function template(k) {
+  const t = { k, color: KINDS[k].color };
+  if (k === 'rect') t.h = L;
+  if (k === 'rhomb') t.a = Math.PI / 3;
+  return t;
+}
+
+/* ---------- view ---------- */
+const toWorld = p => [(p[0] - view.ox) / view.s, (p[1] - view.oy) / view.s];
+function zoomAt(p, f) {
+  const s = clamp(view.s * f, 0.12, 4), wx = (p[0] - view.ox) / view.s, wy = (p[1] - view.oy) / view.s;
+  view.s = s; view.ox = p[0] - wx * s; view.oy = p[1] - wy * s; invalidate();
+}
+function fitView() {
+  if (!shapes.length) { view = { s: clamp(W / (L * 7), 0.4, 1.2), ox: W / 2, oy: H / 2 }; invalidate(); return; }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of shapes) for (const v of wpoly(s)) { x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); }
+  const pad = 28, bw = Math.max(x1 - x0, L), bh = Math.max(y1 - y0, L);
+  const s = clamp(Math.min((W - pad * 2) / bw, (H - pad * 2) / bh), 0.12, 1.5);
+  view = { s, ox: W / 2 - (x0 + x1) / 2 * s, oy: H / 2 - (y0 + y1) / 2 * s };
+  invalidate();
+}
+function ensureVisible(s) {
+  const m = 44, sx = s.x * view.s + view.ox, sy = s.y * view.s + view.oy;
+  if (sx < m) view.ox += m - sx; else if (sx > W - m) view.ox -= sx - (W - m);
+  if (sy < m) view.oy += m - sy; else if (sy > H - m) view.oy -= sy - (H - m);
+}
+
+/* ---------- drawing ---------- */
+let raf = 0;
+function invalidate() { if (!raf) raf = requestAnimationFrame(draw); }
+function pathPoly(c, P) {
+  c.beginPath();
+  for (let k = 0; k < P.length; k++) { if (k) c.lineTo(P[k][0], P[k][1]); else c.moveTo(P[k][0], P[k][1]); }
+  c.closePath();
+}
+function drawDots() {
+  let k = 1; const step = L * view.s;
+  while (step * k < 16) k *= 2;
+  const d = L * k, x0 = Math.floor(-view.ox / view.s / d), x1 = Math.ceil((W - view.ox) / view.s / d);
+  const y0 = Math.floor(-view.oy / view.s / d), y1 = Math.ceil((H - view.oy) / view.s / d);
+  ctx.fillStyle = theme.dot;
+  for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++)
+    ctx.fillRect(i * d * view.s + view.ox - 1, j * d * view.s + view.oy - 1, 2, 2);
+}
+function drawShapes(c, list, lw, marks) {
+  c.lineJoin = 'round';
+  for (const s of list) {
+    pathPoly(c, wpoly(s)); c.fillStyle = s.color; c.fill();
+    c.lineWidth = lw; c.strokeStyle = STROKE; c.stroke();
+    if (marks && overlap.has(s.id)) { c.fillStyle = 'rgba(212,55,47,.45)'; c.fill(); }
+  }
+}
+function handlesOf(s) {               // squeeze handles, in world space
+  const K = KINDS[s.k]; if (!K.squeeze) return [];
+  const e = s.k === 'rect' ? s.h / 2 : L * Math.sin(s.a / 2), c = Math.cos(s.rot), n = Math.sin(s.rot);
+  return [1, -1].map(sg => ({ sign: sg, x: s.x - sg * e * n, y: s.y + sg * e * c }));
+}
+function draw() {
+  raf = 0;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  drawDots();
+  ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.ox, dpr * view.oy);
+  drawShapes(ctx, shapes, 1.6 / view.s, true);
+  ctx.lineJoin = 'round';
+  for (const s of shapes) if (overlap.has(s.id)) { pathPoly(ctx, wpoly(s)); ctx.lineWidth = 2.5 / view.s; ctx.strokeStyle = theme.bad; ctx.stroke(); }
+  for (const s of shapes) if (sel.has(s.id)) { pathPoly(ctx, wpoly(s)); ctx.lineWidth = 3.5 / view.s; ctx.strokeStyle = theme.accent; ctx.stroke(); }
+  if (armed) {
+    const s = byId(armed.id);
+    if (s) { ctx.setLineDash([7 / view.s, 5 / view.s]); pathPoly(ctx, wpoly(s)); ctx.lineWidth = 3 / view.s; ctx.strokeStyle = theme.bad; ctx.stroke(); ctx.setLineDash([]); }
+  }
+  if (snapInfo) {
+    ctx.lineCap = 'round'; ctx.strokeStyle = theme.accent; ctx.lineWidth = 6 / view.s;
+    ctx.beginPath(); ctx.moveTo(snapInfo.ends[0][0], snapInfo.ends[0][1]); ctx.lineTo(snapInfo.ends[1][0], snapInfo.ends[1][1]); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    for (const v of snapInfo.ends) { ctx.beginPath(); ctx.arc(v[0], v[1], 4 / view.s, 0, TAU); ctx.fill(); }
+  }
+  if (sel.size === 1 && !painting && mode !== 'drag' && mode !== 'pan') {
+    const s = byId([...sel][0]);
+    if (s) for (const h of handlesOf(s)) {
+      ctx.beginPath(); ctx.arc(h.x, h.y, 6.5 / view.s, 0, TAU);
+      ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2.2 / view.s; ctx.strokeStyle = theme.accent; ctx.stroke();
+    }
+  }
+  if (painting && hover) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.beginPath(); ctx.arc(hover[0], hover[1], 9, 0, TAU);
+    ctx.fillStyle = brush; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.lineWidth = 1; ctx.strokeStyle = STROKE; ctx.stroke();
+  }
+}
+function readTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  theme.dot = cs.getPropertyValue('--dot').trim() || theme.dot;
+  theme.accent = cs.getPropertyValue('--accent').trim() || theme.accent;
+  theme.bad = cs.getPropertyValue('--bad').trim() || theme.bad;
+  invalidate();
+}
+function resize() {
+  const r = stage.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return;
+  dpr = window.devicePixelRatio || 1;
+  if (sized) { view.ox += (r.width - W) / 2; view.oy += (r.height - H) / 2; }   // keep the centre steady
+  sized = true; W = r.width; H = r.height;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  invalidate();
+}
+
+/* ---------- history and storage ---------- */
+const snapshot = () => JSON.stringify({ shapes, nextId });
+function save() { try { localStorage.setItem(KEY, snapshot()); } catch (_) {} }
+function normalize(list) {            // accepts the first version's saves (regular polygons stored as n)
+  const out = [];
+  for (const s of list) {
+    if (!s || typeof s.x !== 'number') continue;
+    if (!s.k) {
+      if (s.n === 4) out.push({ id: s.id, k: 'rect', h: L, x: s.x, y: s.y, rot: s.rot - Math.PI / 4, color: s.color });
+      else if (KINDS['p' + s.n]) out.push({ id: s.id, k: 'p' + s.n, x: s.x, y: s.y, rot: s.rot, color: s.color });
+    } else if (KINDS[s.k]) out.push(s);
+  }
+  return out;
+}
+function restore(str) {
+  const d = JSON.parse(str);
+  shapes = normalize(d.shapes); nextId = d.nextId;
+  for (const id of [...sel]) if (!byId(id)) sel.delete(id);
+}
+function commit() {
+  hist.length = hi + 1; hist.push(snapshot());
+  if (hist.length > 150) hist.shift();
+  hi = hist.length - 1;
+  save(); refresh();
+}
+function undo() { if (hi <= 0) return; hi--; restore(hist[hi]); save(); refresh(); }
+function redo() { if (hi >= hist.length - 1) return; hi++; restore(hist[hi]); save(); refresh(); }
+
+/* ---------- editing actions ---------- */
+function freeSpotNear(c, tpl) {
+  const rot = KINDS[tpl.k].rot0, base = { x: c[0], y: c[1], rot };
+  if (!hitsAny({ ...tpl, ...base })) return base;
+  for (let r = 1; r <= 12; r++) {
+    const count = 6 * r;
+    for (let i = 0; i < count; i++) {
+      const t = TAU * i / count, p = { x: c[0] + Math.cos(t) * r * L * 1.6, y: c[1] + Math.sin(t) * r * L * 1.6, rot };
+      if (!hitsAny({ ...tpl, ...p })) return p;
+    }
+  }
+  return base;
+}
+function addShape(k) {
+  const tpl = template(k), center = toWorld([W / 2, H / 2]);
+  let spot = null, attached = false;
+  if (sel.size === 1) {
+    const anchor = byId([...sel][0]), tg = geom(tpl), c0 = tg.conns[tg.attach], cands = [];
+    wconns(anchor).forEach(t => {
+      if (!compat(c0.len, t.len)) return;
+      const p = placeOn(t, tpl);
+      if (hitsAny({ ...tpl, ...p })) return;
+      cands.push({ p, d: Math.hypot(p.x - center[0], p.y - center[1]), a: (((t.a + Math.PI / 2) % TAU) + TAU) % TAU });
+    });
+    if (cands.length) {
+      cands.sort((u, v) => (Math.round(u.d / 3) - Math.round(v.d / 3)) || (u.a - v.a));
+      spot = cands[0].p; attached = true;
+    } else showNote('No free edge on that shape. Placed it nearby instead.');
+  }
+  if (!spot) spot = freeSpotNear(center, tpl);
+  const s = { id: nextId++, ...tpl, x: spot.x, y: spot.y, rot: spot.rot };
+  shapes.push(s);
+  if (!attached) { sel.clear(); sel.add(s.id); }
+  ensureVisible(s);
+  commit();
+}
+function selected() { return shapes.filter(s => sel.has(s.id)); }
+function rotateSel(dir) {
+  const items = selected();
+  if (!items.length) return showNote('Select a shape first.');
+  const cx = items.reduce((a, s) => a + s.x, 0) / items.length, cy = items.reduce((a, s) => a + s.y, 0) / items.length;
+  const c = Math.cos(dir * STEP), sn = Math.sin(dir * STEP);
+  for (const s of items) {
+    const dx = s.x - cx, dy = s.y - cy;
+    s.x = cx + dx * c - dy * sn; s.y = cy + dx * sn + dy * c; s.rot += dir * STEP;
+  }
+  commit();
+}
+function dupSel() {
+  const items = selected();
+  if (!items.length) return showNote('Select a shape first.');
+  const copies = items.map(s => ({ ...s, id: nextId++, x: s.x + L * 0.6, y: s.y + L * 0.6 }));
+  shapes.push(...copies);
+  sel.clear(); copies.forEach(s => sel.add(s.id));
+  commit();
+}
+function delSel() {
+  if (!sel.size) return showNote('Select a shape first.');
+  shapes = shapes.filter(s => !sel.has(s.id)); sel.clear(); commit();
+}
+function selectAll() { sel.clear(); shapes.forEach(s => sel.add(s.id)); refresh(); }
+function clearAll() { if (!shapes.length) return; shapes = []; sel.clear(); commit(); }
+function buildExample() {
+  shapes = []; sel.clear();
+  const mk = (k, p) => { const s = { id: nextId++, ...template(k), x: p.x, y: p.y, rot: p.rot }; shapes.push(s); return s; };
+  const hex = mk('p6', { x: 0, y: 0, rot: KINDS.p6.rot0 });
+  const squares = [];
+  for (const t of wconns(hex)) squares.push(mk('rect', placeOn(t, template('rect'))));
+  for (const sq of squares) {
+    const cs = wconns(sq);
+    for (const j of [1, 3]) {
+      const p = placeOn(cs[j], template('p3'));
+      if (!hitsAny({ ...template('p3'), ...p })) mk('p3', p);
+    }
+  }
+  commit(); fitView();
+}
+
+/* ---------- abstract humanoids ---------- */
+/* Every body part is a cut-out of one edge-to-edge tiling. Tiles that would overlap a part that is
+   already there are left out, so a humanoid never overlaps itself. */
+const HU = (() => {
+  const R3 = Math.sqrt(3), PI = Math.PI, dg = PI / 180;
+  const tri = d => {                  // a triangular lattice of spacing d, and the spots a motif can sit on
+    const a1 = [d, 0], a2 = [d / 2, d * R3 / 2], s = [a1[0] + a2[0], a1[1] + a2[1]];
+    return { a: [a1, a2], gu: [s[0] / 3, s[1] / 3], gd: [s[0] * 2 / 3, s[1] * 2 / 3], h1: [a1[0] / 2, a1[1] / 2], h2: [a2[0] / 2, a2[1] / 2], h3: [s[0] / 2, s[1] / 2] };
+  };
+  // a motif entry is [sides, x, y, angle of the first corner in degrees, colour class]
+  const mk = (id, name, cell, a, motif, cf) => ({ id, name, cell, a, motif, cf: cf || (() => 0) });
+  const TL = [];
+  TL.push(mk('squares', 'Squares', 1, [[L, 0], [0, L]], [[4, 0, 0, 45, 0]], (i, j) => (i + j) & 1));
+  { const t = tri(L); TL.push(mk('triangles', 'Triangles', 1, t.a, [[3, ...t.gu, 210, 0], [3, ...t.gd, 270, 1]])); }
+  TL.push(mk('hexagons', 'Hexagons', 1.7, [[R3 * L, 0], [R3 * L / 2, 1.5 * L]], [[6, 0, 0, 30, 0]], (i, j) => (((i + 2 * j) % 3) + 3) % 3));
+  { const t = tri(2 * L); TL.push(mk('kagome', 'Kagome', 2, t.a, [[6, 0, 0, 0, 0], [3, ...t.gu, 270, 1], [3, ...t.gd, 210, 2]])); }
+  { const t = tri((1 + R3) * L); TL.push(mk('rhombi', 'Rhombi-hex', 2.7, t.a, [[6, 0, 0, 30, 0], [4, ...t.h1, 45, 1], [4, ...t.h2, 105, 1], [4, ...t.h3, 165, 1], [3, ...t.gu, 210, 2], [3, ...t.gd, 30, 2]])); }
+  TL.push(mk('elongated', 'Elongated', 1.9, [[L, 0], [L / 2, (1 + R3 / 2) * L]], [[4, 0, 0, 45, 0], [3, 0, L / 2 + R3 / 6 * L, 90, 1], [3, L / 2, L / 2 + R3 / 3 * L, 270, 2]]));
+  { const D = (1 + Math.SQRT2) * L; TL.push(mk('octsq', 'Octa-squares', 2.4, [[D, 0], [0, D]], [[8, 0, 0, 22.5, 0], [4, D / 2, D / 2, 0, 1]])); }
+  { const t = tri((2 + R3) * L); TL.push(mk('dodecatri', 'Dodeca-tri', 3.7, t.a, [[12, 0, 0, 15, 0], [3, ...t.gu, 30, 1], [3, ...t.gd, 90, 1]])); }
+  { const t = tri((3 + R3) * L); TL.push(mk('great', 'Great rhombi', 4.7, t.a, [[12, 0, 0, 15, 0], [4, ...t.h1, 45, 1], [4, ...t.h2, 105, 1], [4, ...t.h3, 165, 1], [6, ...t.gu, 0, 2], [6, ...t.gd, 0, 2]])); }
+
+  // the tiles of a tiling inside a box, turned by rho and moved by (dx, dy)
+  function gen(T, box, rho, dx, dy) {
+    const out = [], c = Math.cos(rho), s = Math.sin(rho), [a1, a2] = T.a;
+    const m = Math.ceil(Math.max(Math.abs(box[0]), Math.abs(box[1]), Math.abs(box[2]), Math.abs(box[3])) * 1.5 / Math.min(Math.hypot(...a1), Math.hypot(...a2))) + 6;
+    const mg = 5 * L, put = (x, y) => [x * c - y * s + dx, x * s + y * c + dy];
+    for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) {
+      const px = i * a1[0] + j * a2[0], py = i * a1[1] + j * a2[1], p = put(px, py);
+      if (p[0] < box[0] - mg || p[0] > box[1] + mg || p[1] < box[2] - mg || p[1] > box[3] + mg) continue;
+      const k = T.cf(i, j);
+      for (const [n, mx, my, ang, cls] of T.motif) {
+        const q = put(px + mx, py + my);
+        out.push({ n, x: q[0], y: q[1], a: ang * dg + rho, cls: cls + k });
+      }
+    }
+    return out;
+  }
+
+  // which (rotation, shift) pairs give a tiling with a vertical mirror line at x = 0
+  const symCache = {};
+  const eqAng = (a, b, n) => { const p = 2 * PI / n; let d = (a - b) % p; if (d < 0) d += p; return Math.min(d, p - d) < 0.03; };
+  function symChoices(T) {
+    if (symCache[T.id]) return symCache[T.id];
+    const res = [];
+    for (let k = 0; k < 12; k++) {
+      const rho = k * 15 * dg, tiles = gen(T, [-9 * L, 9 * L, -9 * L, 9 * L], rho, 0, 0);
+      const idx = new Map(), key = (x, y) => Math.round(x / 3) + ',' + Math.round(y / 3);
+      for (const t of tiles) { const q = key(t.x, t.y); if (!idx.has(q)) idx.set(q, []); idx.get(q).push(t); }
+      const find = (x, y, n, a) => {
+        const cx = Math.round(x / 3), cy = Math.round(y / 3);
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++)
+          for (const t of idx.get((cx + i) + ',' + (cy + j)) || []) if (t.n === n && Math.abs(t.x - x) < 0.5 && Math.abs(t.y - y) < 0.5 && eqAng(t.a, PI - a, n)) return true;
+        return false;
+      };
+      const xs = new Set();
+      for (const t of tiles) {
+        if (Math.abs(t.x) <= 3 * L) xs.add(Math.round(t.x * 20) / 20);
+        const Rn = L / (2 * Math.sin(PI / t.n));
+        for (let v = 0; v < t.n; v++) { const x = t.x + Rn * Math.cos(t.a + 2 * PI * v / t.n); if (Math.abs(x) <= 3 * L) xs.add(Math.round(x * 20) / 20); }
+      }
+      for (const x0 of xs) {
+        let ok = true, cnt = 0;
+        for (const t of tiles) {
+          if (Math.abs(t.x - x0) > 3.5 * L || Math.abs(t.y) > 3.5 * L) continue;
+          cnt++;
+          if (!find(2 * x0 - t.x, t.y, t.n, t.a)) { ok = false; break; }
+        }
+        if (ok && cnt) res.push({ rho, x0 });
+      }
+    }
+    return symCache[T.id] = res;
+  }
+
+  const KIND = { 3: 'p3', 4: 'rect', 5: 'p5', 6: 'p6', 8: 'p8', 12: 'p12' };
+  const toShape = (t, color) => t.n === 4
+    ? { k: 'rect', h: L, x: t.x, y: t.y, rot: t.a - 1.25 * PI, color }       // a square's first corner sits at 225 degrees
+    : { k: KIND[t.n], x: t.x, y: t.y, rot: t.a, color };
+  const mirror = t => ({ n: t.n, x: -t.x, y: t.y, a: PI - t.a, cls: t.cls });
+
+  const inPoly = (P, x, y) => {
+    let c = false;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++)
+      if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c;
+    return c;
+  };
+  const limb = (rx, ry, ang, len, w0, w1) => {   // a tapering strip from a root point, ang radians out from straight down
+    const dx = Math.sin(ang), dy = Math.cos(ang), nx = dy, ny = -dx, ex = rx + dx * len, ey = ry + dy * len;
+    return [[rx + nx * w0 / 2, ry + ny * w0 / 2], [ex + nx * w1 / 2, ey + ny * w1 / 2], [ex - nx * w1 / 2, ey - ny * w1 / 2], [rx - nx * w0 / 2, ry - ny * w0 / 2]];
+  };
+  const PALS = [
+    ['#d1495b', '#ef8354', '#f2c14e'], ['#00798c', '#4ecdc4', '#e6e9ef'], ['#3d5a80', '#5b8def', '#e6e9ef'],
+    ['#8ac926', '#00798c', '#f2c14e'], ['#a06cd5', '#f78fb3', '#e6e9ef'], ['#3d4663', '#a06cd5', '#4ecdc4'],
+    ['#ef8354', '#3d4663', '#f2c14e'], ['#d1495b', '#3d5a80', '#f78fb3'], ['#8ac926', '#3d4663', '#e6e9ef'],
+    ['#f78fb3', '#4ecdc4', '#3d5a80']
+  ];
+
+  function make(seed) {
+    let st = seed >>> 0;
+    const rnd = () => { st = (st + 0x6D2B79F5) >>> 0; let t = st; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const r = (a, b) => a + (b - a) * rnd(), pick = a => a[Math.floor(rnd() * a.length)];
+    const shuf = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+
+    // four different tilings; the limbs get the ones with small cells
+    const small = shuf(TL.filter(t => t.cell <= 2.7)), any = shuf(TL);
+    const torsoT = any[0], headT = any.find(t => t !== torsoT);
+    const armT = small.find(t => t !== torsoT && t !== headT), legT = small.find(t => t !== torsoT && t !== headT && t !== armT);
+    const pals = shuf(PALS).slice(0, 4).map(p => { const k = Math.floor(rnd() * 3); return p.slice(k).concat(p.slice(0, k)); });
+
+    // body plan, in side lengths
+    const ht = r(7, 9), ws = r(2.5, 3.6), form = pick(['trap', 'box', 'hour']), wh = form === 'box' ? ws : r(1.7, 2.7), wm = Math.min(ws, wh) * 0.7;
+    const torso = form === 'hour' ? [[-ws, -ht / 2], [ws, -ht / 2], [wm, 0], [wh, ht / 2], [-wh, ht / 2], [-wm, 0]]
+                                  : [[-ws, -ht / 2], [ws, -ht / 2], [wh, ht / 2], [-wh, ht / 2]];
+    const hrx = r(1.7, 2.5), hry = hrx * r(0.9, 1.3), hcy = -ht / 2 - r(0.5, 1.1) - hry, hform = pick(['ellipse', 'diamond', 'box', 'hex']);
+    const headP = hform === 'diamond' ? [[0, -hry], [hrx, 0], [0, hry], [-hrx, 0]]
+      : hform === 'box' ? [[-hrx, -hry], [hrx, -hry], [hrx, hry], [-hrx, hry]]
+      : [[-hrx * 0.55, -hry], [hrx * 0.55, -hry], [hrx, 0], [hrx * 0.55, hry], [-hrx * 0.55, hry], [-hrx, 0]];
+    const inHead = (x, y) => hform === 'ellipse' ? (x / hrx) ** 2 + ((y - hcy) / hry) ** 2 <= 1 : inPoly(headP, x, y - hcy);
+    const aw = r(1.8, 2.8), al = r(6.5, 9), aa = pick([15, 35, 60, 90, 120, 150]) * dg;
+    const arm = limb(ws + 0.15 + aw / 2 * Math.max(0, Math.cos(aa)), -ht / 2 + Math.max(0.9, aw / 2 + 0.2), aa, al, aw, aw * r(0.6, 1));
+    const lw = r(2.2, 3.2), leg = limb(0.2 + lw / 2, ht / 2 + 0.2, pick([4, 10, 18, 28]) * dg, r(8, 10.5), lw, lw * r(0.6, 0.95));
+
+    const placed = [];
+    const free = s => { for (const o of placed) if (shapesOverlap(s, o)) return false; return true; };
+    // fill one part: try several shifts of the tiling, keep the one that gives the most tiles
+    function fill(T, pal, box, test, symmetric, both) {
+      const ch = symmetric ? symChoices(T) : [];
+      let best = null;
+      for (let tries = 0; tries < 24; tries++) {
+        const c = ch.length ? pick(ch) : { rho: Math.floor(rnd() * 12) * 15 * dg, x0: r(0, 3 * L) };
+        const tiles = gen(T, box, c.rho, -c.x0, r(0, 4 * L)), list = [];
+        for (const t of tiles) {
+          if (!test(t.x / L, t.y / L)) continue;
+          const a = toShape(t, pal[t.cls % pal.length]), b = both ? toShape(mirror(t), pal[t.cls % pal.length]) : null;
+          if (b && shapesOverlap(a, b)) continue;                       // the two limbs would touch across the middle
+          list.push(b ? [a, b] : [a]);
+        }
+        if (!best || list.length > best.length) best = list;
+      }
+      let made = 0;
+      for (const g of best) if (g.every(free)) { for (const q of g) { placed.push(q); made++; } }
+      return made;
+    }
+    const counts = {
+      torso: fill(torsoT, pals[0], [-8 * L, 8 * L, -ht / 2 * L, ht / 2 * L], (x, y) => inPoly(torso, x, y), true, false),
+      head: fill(headT, pals[1], [-4 * L, 4 * L, (hcy - hry) * L, (hcy + hry) * L], inHead, true, false),
+      legs: fill(legT, pals[2], [0, 12 * L, ht / 2 * L, 24 * L], (x, y) => inPoly(leg, x, y), false, true),
+      arms: fill(armT, pals[3], [0, 20 * L, -14 * L, 14 * L], (x, y) => inPoly(arm, x, y), false, true)
+    };
+    return { shapes: placed, counts, names: { head: headT.name, torso: torsoT.name, arms: armT.name, legs: legT.name }, seed };
+  }
+  return { TL, gen, symChoices, toShape, make };
+})();
+function buildHumanoid(seed = (Math.random() * 4294967296) >>> 0) {
+  const h = HU.make(seed);
+  shapes = h.shapes.map(q => ({ id: nextId++, ...q }));
+  sel.clear(); commit(); fitView();
+  return h;
+}
+function newHumanoid() {
+  const had = shapes.length > 0, h = buildHumanoid(), n = h.names;
+  showNote('Head ' + n.head + ' · Torso ' + n.torso + ' · Arms ' + n.arms + ' · Legs ' + n.legs + (had ? '. Undo brings your pattern back.' : ''), 6000);
+}
+
+/* ---------- paint ---------- */
+function setPainting(v) {
+  painting = v;
+  $('b-paint').setAttribute('aria-pressed', String(v));
+  cv.style.cursor = v ? 'crosshair' : 'grab';
+  if (v) showNote('Paint mode: click or drag over shapes. Alt-click picks a colour. Esc to stop.', 3200);
+  refresh();
+}
+function onSwatch(c) {
+  brush = c;
+  const items = selected();
+  if (painting) { /* brush only */ }
+  else if (items.length) { items.forEach(s => { s.color = c; }); commit(); return; }
+  else setPainting(true);
+  refresh();
+}
+
+/* ---------- picking and snapping ---------- */
+function hitTest(w) {
+  for (let i = shapes.length - 1; i >= 0; i--) if (inside(shapes[i], w[0], w[1])) return shapes[i];
+  return null;
+}
+function handleAt(p) {
+  if (sel.size !== 1 || painting) return null;
+  const s = byId([...sel][0]);
+  if (!s) return null;
+  for (const h of handlesOf(s)) {
+    const sx = h.x * view.s + view.ox, sy = h.y * view.s + view.oy;
+    if (Math.hypot(sx - p[0], sy - p[1]) <= 11) return { s, sign: h.sign };
+  }
+  return null;
+}
+const cacheTarget = s => ({ s, R: geom(s).R, conns: wconns(s) });
+function findSnaps(d) {
+  const thr = Math.min(0.55 * L, 38 / view.s), out = [];
+  for (const s of d.items) {
+    const R = geom(s).R, sc = wconns(s);
+    for (const o of d.others) {
+      const dx = s.x - o.s.x, dy = s.y - o.s.y, lim = R + o.R + thr;
+      if (dx * dx + dy * dy > lim * lim) continue;
+      for (let i = 0; i < sc.length; i++) for (let j = 0; j < o.conns.length; j++) {
+        const a = sc[i], b = o.conns[j];
+        if (!compat(a.len, b.len)) continue;
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (dist >= thr) continue;
+        if (a.nx * b.nx + a.ny * b.ny >= 0.75) continue;   // facing the same way: it would have to flip over
+        out.push({ s, i, o, j, d: dist });
+      }
+    }
+  }
+  return out.sort((p, q) => p.d - q.d).slice(0, 16);
+}
+function snapPositions(d, c) {        // where every dragged shape ends up if candidate c is taken
+  const { s, i, o, j } = c, g = geom(s).conns[i], t = o.conns[j];
+  const rot = t.a + Math.PI - g.a, cr = Math.cos(rot), sr = Math.sin(rot);
+  const nx = t.x - (g.x * cr - g.y * sr), ny = t.y - (g.x * sr + g.y * cr);
+  const dth = rot - s.rot, c2 = Math.cos(dth), s2 = Math.sin(dth);
+  return d.items.map(q => { const rx = q.x - s.x, ry = q.y - s.y; return { x: nx + rx * c2 - ry * s2, y: ny + rx * s2 + ry * c2, rot: q.rot + dth }; });
+}
+function positionsFree(d, pos) {      // a snap is refused when it would land on a shape that is already there
+  for (let n = 0; n < d.items.length; n++) {
+    const tmp = { ...d.items[n], ...pos[n] };
+    for (const o of d.others) if (shapesOverlap(tmp, o.s)) return false;
+  }
+  return true;
+}
+function trySnap(d) {
+  for (const c of findSnaps(d)) {
+    const pos = snapPositions(d, c);
+    if (!positionsFree(d, pos)) continue;
+    d.items.forEach((q, n) => { q.x = pos[n].x; q.y = pos[n].y; q.rot = pos[n].rot; });
+    const t = c.o.conns[c.j];
+    snapInfo = { ends: t.ends };
+    return true;
+  }
+  return false;
+}
+
+/* ---------- squeeze handles ---------- */
+const A_MAGNETS = [30, 45, 60, 90, 120, 135, 150].map(v => v * Math.PI / 180);
+const H_MAGNETS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3].map(v => v * L);
+function applyHandle(hd, w) {
+  const o = hd.o, s = hd.s, c = Math.cos(o.rot), n = Math.sin(o.rot);
+  const rx = w[0] - o.x, ry = w[1] - o.y, lx = rx * c + ry * n, ly = -rx * n + ry * c;   // pointer in the shape's own frame
+  if (s.k === 'rect') {
+    let h = clamp(hd.sign * ly + o.h / 2, H_MIN, H_MAX);
+    for (const m of H_MAGNETS) if (Math.abs(h - m) < 3 / view.s + 1) { h = m; break; }
+    const t = hd.sign * (h - o.h) / 2;           // the opposite side stays where it was
+    s.h = h; s.x = o.x - t * n; s.y = o.y + t * c;
+  } else {
+    let a = 2 * Math.asin(clamp(Math.abs(ly) / L, Math.sin(A_MIN / 2), Math.sin(A_MAX / 2)));
+    for (const m of A_MAGNETS) if (Math.abs(a - m) < 0.05) { a = m; break; }
+    s.a = a;
+  }
+}
+
+/* ---------- pointer input ---------- */
+const pts = new Map();
+let mode = null, drag = null, pan = null, pinch = null, hd = null, stroke = null, lastTap = null, lastRight = null;
+const localXY = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+
+function revertDrag() { if (drag) drag.items.forEach((s, i) => { const o = drag.orig[i]; s.x = o.x; s.y = o.y; s.rot = o.rot; }); }
+function revertHandle() { if (hd) { const o = hd.o; hd.s.x = o.x; hd.s.y = o.y; if (o.h !== undefined) hd.s.h = o.h; if (o.a !== undefined) hd.s.a = o.a; } }
+function abortGesture() {
+  if (mode === 'drag' && drag) {
+    if (drag.cloned) { shapes = shapes.filter(s => !drag.items.includes(s)); sel.clear(); }
+    else if (drag.moved) revertDrag();
+  }
+  if (mode === 'handle') revertHandle();
+  mode = null; drag = null; pan = null; hd = null; stroke = null; snapInfo = null; refresh();
+}
+function startPan(p, noClear) { mode = 'pan'; pan = { startP: p, ox: view.ox, oy: view.oy, moved: false, noClear }; }
+function startPinch() {
+  const [a, b] = [...pts.values()];
+  mode = 'pinch';
+  pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2, v: { ...view } };
+}
+function updatePinch() {
+  if (pts.size < 2) return;
+  const [a, b] = [...pts.values()];
+  const d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+  const s = clamp(pinch.v.s * d / pinch.d, 0.12, 4);
+  const wx = (pinch.mx - pinch.v.ox) / pinch.v.s, wy = (pinch.my - pinch.v.oy) / pinch.v.s;
+  view.s = s; view.ox = mx - wx * s; view.oy = my - wy * s; invalidate();
+}
+function moveDrag(p, skipSnap) {
+  const w = toWorld(p), dx = w[0] - drag.startW[0], dy = w[1] - drag.startW[1];
+  drag.items.forEach((s, i) => { const o = drag.orig[i]; s.x = o.x + dx; s.y = o.y + dy; s.rot = o.rot; });
+  snapInfo = null;
+  if (snapOn && !skipSnap) trySnap(drag);
+  refresh();
+}
+function buildDrag(primary, p, w, cloned) {   // state for moving the current selection
+  shapes = shapes.filter(s => !sel.has(s.id)).concat(shapes.filter(s => sel.has(s.id)));   // raise selection
+  const g = { primary, startP: p, startW: w, moved: false, toggleOnUp: false, collapseOnUp: false, cloned };
+  g.items = shapes.filter(s => sel.has(s.id));
+  g.orig = g.items.map(s => ({ x: s.x, y: s.y, rot: s.rot }));
+  g.others = shapes.filter(s => !sel.has(s.id)).map(cacheTarget);
+  g.base = new Set();                // overlaps that do not involve the moving shapes
+  const groups = [g.items, g.others.map(o => o.s)];
+  for (const grp of groups) for (let i = 0; i < grp.length; i++) for (let j = i + 1; j < grp.length; j++)
+    if (shapesOverlap(grp[i], grp[j])) { g.base.add(grp[i].id); g.base.add(grp[j].id); }
+  return g;
+}
+function paintAt(s) { if (s.color !== brush) { s.color = brush; stroke.changed = true; invalidate(); } }
+function deleteShape(s) {
+  if (sel.has(s.id) && sel.size > 1) { delSel(); return; }
+  shapes = shapes.filter(x => x !== s); sel.delete(s.id); commit();
+}
+function rightDown(p) {
+  const hit = hitTest(toWorld(p)), now = performance.now();
+  if (!hit) { lastRight = null; return; }
+  if (lastRight && lastRight.id === hit.id && now - lastRight.t < 420) { lastRight = null; armed = null; deleteShape(hit); return; }
+  lastRight = { t: now, id: hit.id }; armed = { id: hit.id }; invalidate();
+  setTimeout(() => { if (armed && armed.id === hit.id) { armed = null; invalidate(); } }, 420);
+}
+
+cv.addEventListener('pointerdown', e => {
+  const p = localXY(e);
+  if (e.pointerType === 'mouse' && e.button === 2) { rightDown(p); return; }
+  if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
+  if (e.button === 1) e.preventDefault();
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  pts.set(e.pointerId, p);
+  if (pts.size === 2) { abortGesture(); startPinch(); return; }
+  if (pts.size > 2) return;
+  hideNote();
+  if (e.button === 1) { startPan(p, true); return; }
+  const w = toWorld(p), handle = handleAt(p);
+  if (handle) {
+    hd = { s: handle.s, sign: handle.sign, moved: false, o: { x: handle.s.x, y: handle.s.y, rot: handle.s.rot, h: handle.s.h, a: handle.s.a } };
+    mode = 'handle'; refresh(); return;
+  }
+  const hit = hitTest(w);
+  if (painting) {
+    if (hit) {
+      if (e.altKey) { brush = hit.color; refresh(); }
+      else { stroke = { changed: false }; mode = 'paint'; paintAt(hit); }
+    } else startPan(p, true);
+    return;
+  }
+  if (hit) {
+    const additive = multi || e.shiftKey, now = performance.now();
+    const isDouble = !additive && lastTap && lastTap.id === hit.id && now - lastTap.t < 380;
+    lastTap = null;
+    let primary = hit, cloned = false;
+    if (isDouble) {                    // second click: make a copy and carry it
+      const src = sel.has(hit.id) && sel.size > 1 ? selected() : [hit];
+      const copies = src.map(s => ({ ...s, id: nextId++ }));
+      shapes.push(...copies); sel.clear(); copies.forEach(c => sel.add(c.id));
+      primary = copies[src.indexOf(hit)]; cloned = true;
+    }
+    let toggleOnUp = false, collapseOnUp = false;
+    if (!cloned) {
+      if (additive) { if (sel.has(hit.id)) toggleOnUp = true; else sel.add(hit.id); }
+      else if (!sel.has(hit.id)) { sel.clear(); sel.add(hit.id); }
+      else if (sel.size > 1) collapseOnUp = true;
+    }
+    drag = buildDrag(primary, p, w, cloned);
+    drag.toggleOnUp = toggleOnUp; drag.collapseOnUp = collapseOnUp; mode = 'drag';
+  } else startPan(p, false);
+  refresh();
+});
+cv.addEventListener('pointermove', e => {
+  const p = localXY(e);
+  if (e.pointerType === 'mouse') { hover = p; if (painting) invalidate(); }
+  if (!pts.has(e.pointerId)) {
+    if (e.pointerType === 'mouse') cv.style.cursor = painting ? 'crosshair' : handleAt(p) ? 'pointer' : hitTest(toWorld(p)) ? 'move' : 'grab';
+    return;
+  }
+  pts.set(e.pointerId, p);
+  if (mode === 'pinch') return updatePinch();
+  if (mode === 'drag') {
+    if (!drag.moved && Math.hypot(p[0] - drag.startP[0], p[1] - drag.startP[1]) < 5) return;
+    drag.moved = true; moveDrag(p, e.altKey);
+  } else if (mode === 'handle') {
+    hd.moved = true; applyHandle(hd, toWorld(p)); refresh();
+  } else if (mode === 'paint') {
+    const hit = hitTest(toWorld(p)); if (hit) paintAt(hit);
+  } else if (mode === 'pan') {
+    const dx = p[0] - pan.startP[0], dy = p[1] - pan.startP[1];
+    if (!pan.moved && Math.hypot(dx, dy) < 4) return;
+    pan.moved = true; view.ox = pan.ox + dx; view.oy = pan.oy + dy; invalidate();
+  }
+});
+cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { hover = null; invalidate(); } });
+function onUp(e, cancelled) {
+  if (!pts.has(e.pointerId)) return;
+  pts.delete(e.pointerId);
+  if (mode === 'pinch') { if (pts.size < 2) { mode = null; pinch = null; } return; }
+  if (mode === 'drag') {
+    const d = drag;
+    if (cancelled) { if (d.cloned) { shapes = shapes.filter(s => !d.items.includes(s)); sel.clear(); } else revertDrag(); }
+    else if (d.cloned) {
+      if (!d.moved) d.items.forEach(s => { s.x += L * 0.6; s.y += L * 0.6; });
+      mode = null; drag = null; snapInfo = null; commit(); return;
+    } else if (d.moved) { mode = null; drag = null; snapInfo = null; commit(); return; }
+    else if (d.toggleOnUp) sel.delete(d.primary.id);
+    else if (d.collapseOnUp) { sel.clear(); sel.add(d.primary.id); lastTap = { t: performance.now(), id: d.primary.id }; }
+    else lastTap = { t: performance.now(), id: d.primary.id };
+  } else if (mode === 'handle') {
+    if (cancelled) revertHandle();
+    else if (hd.moved) { mode = null; hd = null; commit(); return; }
+  } else if (mode === 'paint') {
+    if (!cancelled && stroke.changed) { mode = null; stroke = null; commit(); return; }
+  } else if (mode === 'pan') {
+    if (!pan.moved && !pan.noClear && !multi && !e.shiftKey) sel.clear();
+  }
+  mode = null; drag = null; pan = null; hd = null; stroke = null; snapInfo = null; refresh();
+}
+cv.addEventListener('pointerup', e => onUp(e, false));
+cv.addEventListener('pointercancel', e => onUp(e, true));
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const dy = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+  zoomAt(localXY(e), Math.exp(-dy * (e.ctrlKey ? 0.012 : 0.0016)));
+}, { passive: false });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('auxclick', e => e.preventDefault());
+
+/* ---------- interface ---------- */
+let noteTimer = 0;
+function showNote(text, ms = 2400) {
+  const n = $('note'); n.textContent = text; n.classList.add('on');
+  clearTimeout(noteTimer); noteTimer = setTimeout(hideNote, ms);
+}
+function hideNote() { $('note').classList.remove('on'); }
+function refresh() {
+  overlap = computeOverlaps();
+  const n = shapes.length, k = sel.size, o = overlap.size, st = $('status');
+  st.textContent = painting ? 'Paint mode' : n + (n === 1 ? ' shape' : ' shapes') + (k ? ' · ' + k + ' selected' : '') + (o ? ' · ' + o + ' overlapping' : '');
+  st.classList.toggle('paint', painting);
+  $('empty').hidden = n > 0;
+  $('b-undo').disabled = hi <= 0;
+  $('b-redo').disabled = hi >= hist.length - 1;
+  for (const id of ['b-rotl', 'b-rotr', 'b-dup', 'b-del']) $(id).disabled = !k;
+  $('b-all').disabled = !n; $('b-clear').disabled = !n; $('b-fit').disabled = !n; $('b-img').disabled = !n;
+  const items = selected(), common = items.length && items.every(s => s.color === items[0].color) ? items[0].color : null;
+  const shown = painting ? brush : common;
+  document.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === shown)));
+  $('swlab').textContent = painting ? 'Brush' : (k ? 'Recolour' : 'Paint');
+  if (!squeezeHinted && k === 1 && !painting && mode !== 'drag') {
+    const s = selected()[0];
+    if (s && KINDS[s.k].squeeze) { squeezeHinted = true; showNote('Drag the round handles to squeeze this shape.', 3200); }
+  }
+  invalidate();
+}
+function toggleMulti() { multi = !multi; $('b-multi').setAttribute('aria-pressed', String(multi)); showNote(multi ? 'Multi-select on: click shapes to add or remove them.' : 'Multi-select off.'); }
+function toggleSnap() { snapOn = !snapOn; $('b-snap').setAttribute('aria-pressed', String(snapOn)); showNote(snapOn ? 'Snap on: edges clip together.' : 'Snap off: shapes move freely.'); }
+
+function renderPng() {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of shapes) for (const v of wpoly(s)) { x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); }
+  const pad = 24, bw = x1 - x0 + pad * 2, bh = y1 - y0 + pad * 2;
+  const k = Math.min(4, 2400 / Math.max(bw, bh));
+  const c = document.createElement('canvas'); c.width = Math.ceil(bw * k); c.height = Math.ceil(bh * k);
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+  g.setTransform(k, 0, 0, k, (pad - x0) * k, (pad - y0) * k);
+  drawShapes(g, shapes, 1.6, false);
+  return c.toDataURL('image/png');
+}
+function openImage() {
+  if (!shapes.length) return;
+  $('out').src = renderPng(); $('modal').hidden = false; $('b-close').focus();
+}
+function closeImage() { $('modal').hidden = true; }
+
+/* shape dock: icons come from the same outlines the canvas uses */
+const iconCache = {};
+function iconSvg(k) {
+  if (iconCache[k]) return iconCache[k];
+  const K = KINDS[k], g = geom({ k, h: L, a: Math.PI / 3 }), c = Math.cos(K.rot0), n = Math.sin(K.rot0);
+  const P = g.pts.map(p => [p[0] * c - p[1] * n, p[0] * n + p[1] * c]);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of P) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  const sc = 26 / Math.max(x1 - x0, y1 - y0), mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  const pts2 = P.map(p => ((p[0] - mx) * sc).toFixed(2) + ',' + ((p[1] - my) * sc).toFixed(2)).join(' ');
+  return iconCache[k] = '<svg viewBox="-16 -16 32 32" aria-hidden="true"><polygon points="' + pts2 + '" fill="' + K.color + '" stroke="#121826" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+}
+let dock = null, suppressClick = false;      // dock = a shape being dragged out of the bottom bar
+let tab = 'regular';
+function renderDock() {
+  const tabs = $('tabs'); tabs.innerHTML = '';
+  for (const c of CATS) {
+    const b = document.createElement('button');
+    b.className = 'tab'; b.dataset.cat = c.id; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(c.id === tab));
+    b.textContent = c.name;
+    b.addEventListener('click', () => { tab = c.id; renderDock(); $('shapes').scrollLeft = 0; });
+    tabs.appendChild(b);
+  }
+  const row = $('shapes'); row.innerHTML = '';
+  for (const k of CATS.find(c => c.id === tab).keys) {
+    const K = KINDS[k], b = document.createElement('button');
+    b.className = 'shape'; b.dataset.k = k;
+    b.title = 'Add ' + K.name.toLowerCase() + (K.squeeze ? ' (squeezable)' : '') + '. Click to add, or drag it onto the canvas.';
+    b.setAttribute('aria-label', 'Add ' + K.name.toLowerCase());
+    b.innerHTML = iconSvg(k) + '<span>' + K.name + '</span>';
+    b.addEventListener('click', () => { if (suppressClick) { suppressClick = false; return; } addShape(k); });
+    row.appendChild(b);
+  }
+}
+renderDock();
+$('shapes').addEventListener('wheel', e => {          // the mouse wheel scrolls a long row sideways
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.currentTarget.scrollLeft += e.deltaY; e.preventDefault(); }
+}, { passive: false });
+
+/* drag a shape out of the bar: it appears under the pointer once it is over the canvas,
+   snaps like any other drag, and dropping it back on the bar cancels it */
+$('shapes').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.shape');
+  if (!b || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  suppressClick = false;
+  dock = { k: b.dataset.k, id: e.pointerId, x: e.clientX, y: e.clientY, active: false, s: null };
+  try { b.setPointerCapture(e.pointerId); } catch (_) {}
+});
+const overCanvas = e => { const r = cv.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+function cancelDock() {
+  if (dock && dock.s) { shapes = shapes.filter(s => s !== dock.s); sel.delete(dock.s.id); }
+  dock = null; drag = null; mode = null; snapInfo = null; refresh();
+}
+addEventListener('pointermove', e => {
+  if (!dock || e.pointerId !== dock.id) return;
+  if (!dock.active) {
+    if (Math.hypot(e.clientX - dock.x, e.clientY - dock.y) < 8) return;
+    dock.active = true; suppressClick = true; hideNote();
+  }
+  const r = cv.getBoundingClientRect(), p = [e.clientX - r.left, e.clientY - r.top];
+  if (!dock.s) {
+    if (!overCanvas(e)) return;
+    const w = toWorld(p), s = { id: nextId++, ...template(dock.k), x: w[0], y: w[1], rot: KINDS[dock.k].rot0 };
+    shapes.push(s); sel.clear(); sel.add(s.id); dock.s = s;
+    drag = buildDrag(s, p, w, false); drag.moved = true; mode = 'drag';
+  }
+  moveDrag(p, e.altKey);
+});
+function endDock(e, cancelled) {
+  if (!dock || e.pointerId !== dock.id) return;
+  const d = dock;
+  if (!d.active) { dock = null; return; }               // a plain click adds the shape
+  setTimeout(() => { suppressClick = false; }, 100);    // the click that follows a drag is ignored
+  if (!d.s) { dock = null; return; }
+  if (cancelled || !overCanvas(e)) { cancelDock(); return; }
+  dock = null; drag = null; mode = null; snapInfo = null; commit();
+}
+addEventListener('pointerup', e => endDock(e, false));
+addEventListener('pointercancel', e => endDock(e, true));
+for (const c of SWATCHES) {
+  const b = document.createElement('button');
+  b.className = 'sw'; b.dataset.c = c; b.style.background = c; b.setAttribute('aria-label', 'Colour ' + c); b.setAttribute('aria-pressed', 'false');
+  b.addEventListener('click', () => onSwatch(c));
+  $('swatches').appendChild(b);
+}
+
+$('b-undo').onclick = undo; $('b-redo').onclick = redo;
+$('b-rotl').onclick = () => rotateSel(-1); $('b-rotr').onclick = () => rotateSel(1);
+$('b-dup').onclick = dupSel; $('b-del').onclick = delSel;
+$('b-multi').onclick = toggleMulti; $('b-snap').onclick = toggleSnap;
+$('b-paint').onclick = () => setPainting(!painting);
+$('b-all').onclick = selectAll; $('b-fit').onclick = fitView;
+$('b-img').onclick = openImage; $('b-clear').onclick = clearAll;
+$('b-example').onclick = buildExample;
+$('b-human').onclick = $('b-human2').onclick = newHumanoid;
+$('b-close').onclick = closeImage;
+$('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeImage(); });
+
+addEventListener('keydown', e => {
+  if (!$('modal').hidden) { if (e.key === 'Escape') closeImage(); return; }
+  if (dock && dock.s && e.key === 'Escape') { cancelDock(); return; }
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (mod) {
+    if (k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+    else if (k === 'y') { e.preventDefault(); redo(); }
+    else if (k === 'a') { e.preventDefault(); selectAll(); }
+    return;
+  }
+  if (k === 'delete' || k === 'backspace') { e.preventDefault(); delSel(); }
+  else if (k === 'q' || k === '[') rotateSel(-1);
+  else if (k === 'e' || k === ']') rotateSel(1);
+  else if (k === 'd') dupSel();
+  else if (k === 'f') fitView();
+  else if (k === 'h') newHumanoid();
+  else if (k === 'm') toggleMulti();
+  else if (k === 's') toggleSnap();
+  else if (k === 'p') setPainting(!painting);
+  else if (k === 'v') { if (painting) setPainting(false); }
+  else if (k === 'escape') { if (painting) setPainting(false); else { sel.clear(); refresh(); } }
+});
+
+/* ---------- start ---------- */
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', readTheme);
+new MutationObserver(readTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+new ResizeObserver(resize).observe(stage);
+readTheme();
+resize();
+view = { s: clamp(W / (L * 7), 0.4, 1.2), ox: W / 2, oy: H / 2 };
+
+let loaded = false;
+try {
+  const raw = localStorage.getItem(KEY);
+  if (raw) {
+    const d = JSON.parse(raw), list = d && Array.isArray(d.shapes) ? normalize(d.shapes) : [];
+    if (list.length) { shapes = list; nextId = Math.max(d.nextId || 1, Math.max(...list.map(s => s.id)) + 1); loaded = true; }
+  }
+} catch (_) {}
+const dropped = (() => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && Array.isArray(d.shapes) ? d.shapes.length - shapes.length : 0; } catch (_) { return 0; } })();
+hist = [snapshot()]; hi = 0;
+if (loaded) { refresh(); fitView(); if (dropped > 0) showNote('Circles were removed, so ' + dropped + (dropped === 1 ? ' saved shape was' : ' saved shapes were') + ' dropped.', 6000); }
+else { buildExample(); showNote('Drag a shape next to another to clip it. Double-click copies, double-right-click deletes.', 8000); }
+})();
+</script>
+</body>
+</html>

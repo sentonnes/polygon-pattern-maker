@@ -1,0 +1,7 @@
+{
+  "name": "polygon-pattern-maker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A single-file tool for clipping equal-sided shapes into patterns.",
+  "scripts": { "test": "bash tests/run.sh" }
+}

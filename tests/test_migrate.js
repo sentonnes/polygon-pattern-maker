@@ -1,0 +1,20 @@
+(async () => {
+  const out = [], errs = [];
+  window.addEventListener('error', e => errs.push(e.message));
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const T = window.__t;
+  let pass = 0, fail = 0;
+  const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } };
+  await sleep(300);
+  const sh = T.shapes;
+  ok(sh.length === 7, 'migrated shape count ' + sh.length);
+  ok(sh.filter(s => s.k === 'p6').length === 1 && sh.filter(s => s.k === 'rect').length === 6, 'kinds migrated: ' + sh.map(s => s.k).join(','));
+  const hex = sh.find(s => s.k === 'p6');
+  const shares = (a, b) => T.wconns(a).some(m => T.wconns(b).some(k => m.ends && k.ends && Math.hypot(m.x - k.x, m.y - k.y) < 0.05 && m.nx * k.nx + m.ny * k.ny < -0.999));
+  ok(sh.filter(s => s.k === 'rect').every(q => shares(hex, q)), 'old squares still glued to hexagon');
+  ok(!document.getElementById('status').textContent.includes('overlapping'), 'no overlaps after migration: ' + document.getElementById('status').textContent);
+  ok(document.getElementById('note').textContent.includes('Circles were removed'), 'tells the user a saved circle was dropped: ' + document.getElementById('note').textContent);
+  ok(errs.length === 0, 'errors ' + errs.join('|'));
+  out.push('PASS ' + pass + ' FAIL ' + fail);
+  document.getElementById('testout').textContent = out.join('\n');
+})();
