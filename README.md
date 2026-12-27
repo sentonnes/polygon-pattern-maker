@@ -4,6 +4,8 @@ Add shapes to a canvas and clip them together edge to edge to make patterns and 
 
 Open `index.html` in a browser. There is nothing to install or build.
 
+![Eight generated humanoids](docs/humanoids.png)
+
 ## What it does
 
 - 55 shapes in five tabs: regular polygons, angled shapes, polyomino blocks, hexagon clusters, and curved shapes.
@@ -43,6 +45,10 @@ Set `CHROME=/path/to/chrome` if it is not on your PATH.
 
 [DESIGN.md](DESIGN.md) describes the data model, geometry engine, snapping, the humanoid generator and the tests.
 
+## Working with AI agents
+
+[AGENTS.md](AGENTS.md) holds the rules and commands for coding agents. `CLAUDE.md` imports it.
+
 ## Licence
 
-No licence has been chosen yet. Add a `LICENSE` file before sharing the code.
+[MIT](LICENSE).
